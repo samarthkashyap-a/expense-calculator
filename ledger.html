@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LEDGER — Personal Finance Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink-950:#0D1015;
+    --ink-900:#151922;
+    --ink-850:#1B212B;
+    --ink-800:#212836;
+    --line:#2A313D;
+    --line-soft:#232a35;
+    --paper:#EDE9DE;
+    --paper-dim:#9BA3AE;
+    --paper-dimmer:#606A78;
+    --gold:#C9A24B;
+    --gold-dim:#8a743a;
+    --teal:#4FB8A0;
+    --rust:#C1554E;
+    --font-display:'Fraunces', serif;
+    --font-mono:'IBM Plex Mono', monospace;
+    --font-ui:'Inter', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--ink-950);
+    color:var(--paper);
+    font-family:var(--font-ui);
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{ background:var(--gold); color:var(--ink-950); }
+
+  /* ---------- TICKER ---------- */
+  .ticker-wrap{
+    border-bottom:1px solid var(--line);
+    background:var(--ink-900);
+    overflow:hidden;
+    white-space:nowrap;
+    position:relative;
+  }
+  .ticker-wrap::before, .ticker-wrap::after{
+    content:"";
+    position:absolute; top:0; bottom:0; width:40px; z-index:2;
+  }
+  .ticker-wrap::before{ left:0; background:linear-gradient(90deg, var(--ink-900), transparent); }
+  .ticker-wrap::after{ right:0; background:linear-gradient(270deg, var(--ink-900), transparent); }
+  .ticker-track{
+    display:inline-flex;
+    animation:scrollTicker 28s linear infinite;
+    padding:10px 0;
+  }
+  .ticker-wrap:hover .ticker-track{ animation-play-state:paused; }
+  @keyframes scrollTicker{
+    0%{ transform:translateX(0); }
+    100%{ transform:translateX(-50%); }
+  }
+  .tick{
+    font-family:var(--font-mono);
+    font-size:12.5px;
+    letter-spacing:0.03em;
+    padding:0 28px;
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    color:var(--paper-dim);
+    border-right:1px solid var(--line-soft);
+  }
+  .tick b{ color:var(--paper); font-weight:600; }
+  .tick.up{ color:var(--teal); } .tick.up b{ color:var(--teal); }
+  .tick.down{ color:var(--rust); } .tick.down b{ color:var(--rust); }
+
+  /* ---------- HEADER ---------- */
+  .masthead{
+    max-width:1280px; margin:0 auto;
+    padding:38px 32px 24px;
+    display:flex; justify-content:space-between; align-items:flex-end; gap:24px;
+    border-bottom:1px solid var(--line);
+    flex-wrap:wrap;
+  }
+  .masthead h1{
+    font-family:var(--font-display);
+    font-weight:600;
+    font-size:34px;
+    letter-spacing:-0.01em;
+    margin:0;
+  }
+  .masthead .eyebrow{
+    font-family:var(--font-mono);
+    font-size:11px;
+    letter-spacing:0.18em;
+    text-transform:uppercase;
+    color:var(--gold);
+    margin-bottom:8px;
+  }
+  .masthead .sub{
+    color:var(--paper-dimmer);
+    font-size:13.5px;
+    margin-top:6px;
+    max-width:480px;
+  }
+  .masthead .date{
+    font-family:var(--font-mono);
+    font-size:12px;
+    color:var(--paper-dimmer);
+    text-align:right;
+  }
+
+  /* ---------- LAYOUT ---------- */
+  .layout{
+    max-width:1280px; margin:0 auto;
+    display:grid;
+    grid-template-columns:330px 1fr;
+    gap:0;
+  }
+  @media (max-width:900px){
+    .layout{ grid-template-columns:1fr; }
+  }
+  .sidebar{
+    border-right:1px solid var(--line);
+    padding:28px 24px;
+  }
+  @media (max-width:900px){
+    .sidebar{ border-right:none; border-bottom:1px solid var(--line); }
+  }
+  .main{ padding:28px 32px 80px; }
+
+  /* ---------- ENTRY PANELS ---------- */
+  .panel{
+    margin-bottom:22px;
+    border:1px solid var(--line);
+    background:var(--ink-900);
+  }
+  .panel summary{
+    cursor:pointer;
+    list-style:none;
+    padding:13px 16px;
+    font-family:var(--font-mono);
+    font-size:12px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    color:var(--paper-dim);
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    user-select:none;
+  }
+  .panel summary::-webkit-details-marker{ display:none; }
+  .panel summary::after{
+    content:"+";
+    font-family:var(--font-mono);
+    color:var(--gold);
+    font-size:15px;
+  }
+  .panel[open] summary::after{ content:"–"; }
+  .panel summary:hover{ color:var(--paper); }
+  .panel-body{ padding:4px 16px 16px; }
+
+  .row-list{ margin-bottom:10px; }
+  .row-item{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:7px 0; border-bottom:1px solid var(--line-soft);
+    font-size:13px;
+  }
+  .row-item:last-child{ border-bottom:none; }
+  .row-item .name{ color:var(--paper); }
+  .row-item .amt{ font-family:var(--font-mono); color:var(--paper-dim); }
+  .row-item .del{
+    background:none; border:none; color:var(--paper-dimmer);
+    cursor:pointer; font-size:15px; padding:0 0 0 10px; line-height:1;
+  }
+  .row-item .del:hover{ color:var(--rust); }
+
+  .add-form{ display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+  .add-form input, .add-form select{
+    background:var(--ink-850);
+    border:1px solid var(--line);
+    color:var(--paper);
+    font-family:var(--font-ui);
+    font-size:12.5px;
+    padding:7px 8px;
+    flex:1 1 90px;
+    min-width:0;
+  }
+  .add-form input:focus, .add-form select:focus{ outline:1px solid var(--gold); }
+  .add-form button{
+    background:var(--gold);
+    color:var(--ink-950);
+    border:none;
+    font-family:var(--font-ui);
+    font-weight:600;
+    font-size:12.5px;
+    padding:7px 12px;
+    cursor:pointer;
+  }
+  .add-form button:hover{ background:#dbb45e; }
+  .add-form .full{ flex-basis:100%; }
+  label.mini{
+    display:flex; align-items:center; gap:5px;
+    font-size:11.5px; color:var(--paper-dimmer);
+    margin-top:6px;
+  }
+
+  /* ---------- SECTIONS ---------- */
+  .section{ margin-bottom:46px; }
+  .section-head{
+    display:flex; align-items:baseline; gap:12px;
+    border-bottom:1px solid var(--line);
+    padding-bottom:10px;
+    margin-bottom:20px;
+  }
+  .section-num{
+    font-family:var(--font-mono);
+    color:var(--gold);
+    font-size:12px;
+    letter-spacing:0.1em;
+  }
+  .section-head h2{
+    font-family:var(--font-display);
+    font-size:21px;
+    font-weight:600;
+    margin:0;
+  }
+  .section-head .note{
+    margin-left:auto;
+    font-family:var(--font-mono);
+    font-size:11px;
+    color:var(--paper-dimmer);
+  }
+
+  /* balance sheet */
+  .stat-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(150px,1fr));
+    gap:1px;
+    background:var(--line);
+    border:1px solid var(--line);
+  }
+  .stat{
+    background:var(--ink-900);
+    padding:18px 16px;
+  }
+  .stat .label{
+    font-family:var(--font-mono);
+    font-size:10.5px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    color:var(--paper-dimmer);
+    margin-bottom:8px;
+  }
+  .stat .value{
+    font-family:var(--font-mono);
+    font-size:23px;
+    font-weight:600;
+  }
+  .stat .value.gold{ color:var(--gold); }
+  .stat .value.teal{ color:var(--teal); }
+  .stat .value.rust{ color:var(--rust); }
+
+  /* budgets */
+  .budget-row{ margin-bottom:16px; }
+  .budget-top{
+    display:flex; justify-content:space-between;
+    font-size:13px; margin-bottom:6px;
+  }
+  .budget-top .cat{ color:var(--paper); font-weight:500; }
+  .budget-top .figs{ font-family:var(--font-mono); color:var(--paper-dim); font-size:12px; }
+  .bar-track{ height:7px; background:var(--ink-850); border:1px solid var(--line); }
+  .bar-fill{ height:100%; transition:width .4s ease; }
+  .bar-fill.ok{ background:var(--teal); }
+  .bar-fill.warn{ background:var(--gold); }
+  .bar-fill.over{ background:var(--rust); }
+  .budget-flag{ font-size:11px; margin-top:5px; font-family:var(--font-mono); }
+  .budget-flag.warn{ color:var(--gold); }
+  .budget-flag.over{ color:var(--rust); }
+
+  /* goals */
+  .goal-card{
+    border:1px solid var(--line);
+    background:var(--ink-900);
+    padding:16px 18px;
+    margin-bottom:14px;
+  }
+  .goal-top{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; flex-wrap:wrap; gap:6px;}
+  .goal-name{ font-family:var(--font-display); font-size:17px; font-weight:600; }
+  .goal-priority{
+    font-family:var(--font-mono); font-size:10.5px; color:var(--ink-950);
+    background:var(--gold); padding:2px 7px; letter-spacing:0.05em;
+  }
+  .goal-meta{ display:flex; gap:18px; flex-wrap:wrap; font-family:var(--font-mono); font-size:12px; color:var(--paper-dim); margin-bottom:10px;}
+  .goal-meta b{ color:var(--paper); }
+  .goal-bar-track{ height:6px; background:var(--ink-850); border:1px solid var(--line); margin-bottom:10px;}
+  .goal-bar-fill{ height:100%; background:var(--teal); }
+  .pacing-grid{
+    display:grid; grid-template-columns:repeat(3,1fr); gap:1px;
+    background:var(--line); border:1px solid var(--line);
+  }
+  .pacing-cell{ background:var(--ink-850); padding:8px 10px; text-align:center; }
+  .pacing-cell .p-label{ font-size:10px; color:var(--paper-dimmer); font-family:var(--font-mono); text-transform:uppercase; letter-spacing:0.06em;}
+  .pacing-cell .p-val{ font-family:var(--font-mono); font-size:14px; color:var(--gold); margin-top:3px; }
+
+  /* emergency fund */
+  .ef-box{ display:flex; gap:1px; background:var(--line); border:1px solid var(--line); flex-wrap:wrap; }
+  .ef-cell{ background:var(--ink-900); padding:18px 20px; flex:1 1 200px; }
+  .ef-cell .label{ font-family:var(--font-mono); font-size:10.5px; color:var(--paper-dimmer); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;}
+  .ef-cell .value{ font-family:var(--font-mono); font-size:20px; color:var(--gold); font-weight:600;}
+  .controls-inline{ display:flex; gap:14px; align-items:center; margin-bottom:14px; flex-wrap:wrap; }
+  .controls-inline label{ font-size:12px; color:var(--paper-dimmer); font-family:var(--font-mono); }
+  .controls-inline input{
+    background:var(--ink-850); border:1px solid var(--line); color:var(--paper);
+    font-family:var(--font-mono); font-size:12.5px; padding:5px 8px; width:70px;
+  }
+
+  /* wealth forecast */
+  .chart-wrap{ border:1px solid var(--line); background:var(--ink-900); padding:20px; }
+  svg text{ font-family:var(--font-mono); fill:var(--paper-dimmer); }
+
+  /* health score gauge */
+  .health-wrap{ display:flex; gap:36px; align-items:center; flex-wrap:wrap; }
+  .gauge-labels{ flex:1; min-width:220px; }
+  .glabel{ display:flex; justify-content:space-between; font-size:12.5px; padding:6px 0; border-bottom:1px solid var(--line-soft); }
+  .glabel .g-name{ color:var(--paper-dim); }
+  .glabel .g-pts{ font-family:var(--font-mono); color:var(--gold); }
+
+  /* AI coach */
+  .alert-card{
+    border-left:3px solid var(--gold);
+    background:var(--ink-900);
+    padding:12px 16px;
+    margin-bottom:10px;
+    font-size:13.5px;
+    color:var(--paper);
+    display:flex; gap:10px;
+  }
+  .alert-card.critical{ border-left-color:var(--rust); }
+  .alert-card .tag{
+    font-family:var(--font-mono); font-size:10px; color:var(--paper-dimmer);
+    text-transform:uppercase; letter-spacing:0.06em; white-space:nowrap; margin-top:2px;
+  }
+  .empty-note{ color:var(--paper-dimmer); font-size:13px; font-style:italic; }
+
+  footer{
+    text-align:center; padding:30px; color:var(--paper-dimmer);
+    font-family:var(--font-mono); font-size:11px; border-top:1px solid var(--line);
+  }
+</style>
+</head>
+<body>
+
+<div class="ticker-wrap">
+  <div class="ticker-track" id="tickerTrack"></div>
+</div>
+
+<div class="masthead">
+  <div>
+    <div class="eyebrow">Vol. I — Personal Finance Terminal</div>
+    <h1>LEDGER</h1>
+    <div class="sub">Income, expenses, budgets and goals — reconciled the way a desk reconciles a book, not the way an app oversimplifies one.</div>
+  </div>
+  <div class="date" id="dateBox"></div>
+</div>
+
+<div class="layout">
+  <div class="sidebar">
+
+    <details class="panel" open>
+      <summary>Income Sources</summary>
+      <div class="panel-body">
+        <div class="row-list" id="incomeList"></div>
+        <div class="add-form">
+          <input type="text" id="incSource" placeholder="Source">
+          <input type="number" id="incAmount" placeholder="₹ Amount">
+          <button onclick="addIncome()">Add</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="panel">
+      <summary>Budgets</summary>
+      <div class="panel-body">
+        <div class="row-list" id="budgetList"></div>
+        <div class="add-form">
+          <input type="text" id="budCat" placeholder="Category">
+          <input type="number" id="budLimit" placeholder="₹ Limit">
+          <button onclick="addBudget()">Set</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="panel" open>
+      <summary>Expenses</summary>
+      <div class="panel-body">
+        <div class="row-list" id="expenseList"></div>
+        <div class="add-form">
+          <input type="text" id="expCat" placeholder="Category">
+          <input type="number" id="expAmount" placeholder="₹ Amount">
+          <button onclick="addExpense()">Add</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="panel">
+      <summary>Savings Goals</summary>
+      <div class="panel-body">
+        <div class="row-list" id="goalList"></div>
+        <div class="add-form">
+          <input type="text" id="goalName" class="full" placeholder="Goal name">
+          <input type="number" id="goalCost" placeholder="₹ Cost">
+          <input type="number" id="goalSaved" placeholder="₹ Saved">
+          <input type="number" id="goalDeadline" placeholder="Months">
+          <input type="number" id="goalPriority" placeholder="Priority 0-100">
+          <label class="mini full"><input type="checkbox" id="goalInflate"> Adjust cost for 6% annual inflation over deadline years</label>
+          <button class="full" onclick="addGoal()" style="margin-top:6px;">Add Goal</button>
+        </div>
+      </div>
+    </details>
+
+  </div>
+
+  <div class="main">
+
+    <div class="section" id="sec-balance">
+      <div class="section-head">
+        <span class="section-num">01</span><h2>Balance Sheet</h2>
+        <span class="note">Income − Expenses</span>
+      </div>
+      <div class="stat-grid" id="statGrid"></div>
+    </div>
+
+    <div class="section" id="sec-budgets">
+      <div class="section-head">
+        <span class="section-num">02</span><h2>Budget Utilization</h2>
+        <span class="note">Alert past 85%</span>
+      </div>
+      <div id="budgetBars"></div>
+    </div>
+
+    <div class="section" id="sec-goals">
+      <div class="section-head">
+        <span class="section-num">03</span><h2>Savings Goal Planner</h2>
+        <span class="note">Sorted by priority</span>
+      </div>
+      <div id="goalCards"></div>
+    </div>
+
+    <div class="section" id="sec-ef">
+      <div class="section-head">
+        <span class="section-num">04</span><h2>Emergency Fund</h2>
+        <span class="note">Target = monthly expenses × months</span>
+      </div>
+      <div class="controls-inline">
+        <label>Months of cover:
+          <input type="number" id="efMonths" value="6" onchange="render()">
+        </label>
+      </div>
+      <div class="ef-box" id="efBox"></div>
+    </div>
+
+    <div class="section" id="sec-wealth">
+      <div class="section-head">
+        <span class="section-num">05</span><h2>Wealth Forecast</h2>
+        <span class="note">Compound growth on monthly savings</span>
+      </div>
+      <div class="controls-inline">
+        <label>Years:
+          <input type="number" id="wYears" value="20" onchange="render()">
+        </label>
+        <label>Annual return %:
+          <input type="number" id="wRate" value="12" onchange="render()">
+        </label>
+      </div>
+      <div class="chart-wrap">
+        <svg id="wealthChart" viewBox="0 0 860 300" width="100%" height="300"></svg>
+      </div>
+    </div>
+
+    <div class="section" id="sec-health">
+      <div class="section-head">
+        <span class="section-num">06</span><h2>Financial Health Score</h2>
+        <span class="note">Out of 100</span>
+      </div>
+      <div class="health-wrap">
+        <svg width="180" height="180" viewBox="0 0 180 180" id="gaugeSvg"></svg>
+        <div class="gauge-labels" id="gaugeLabels"></div>
+      </div>
+    </div>
+
+    <div class="section" id="sec-ai">
+      <div class="section-head">
+        <span class="section-num">07</span><h2>AI Coach — Rule-Based Alerts</h2>
+        <span class="note">Deterministic, not a model</span>
+      </div>
+      <div id="aiAlerts"></div>
+    </div>
+
+  </div>
+</div>
+
+<footer>LEDGER TERMINAL — figures recalculate live, nothing is sent anywhere</footer>
+
+<script>
+let state = {
+  income: [
+    {id:1, source:"Salary", amount:40000},
+    {id:2, source:"Freelancing", amount:10000}
+  ],
+  budgets: [
+    {id:1, category:"Food", limit:8000},
+    {id:2, category:"Shopping", limit:5000},
+    {id:3, category:"Fuel", limit:3000},
+    {id:4, category:"Entertainment", limit:2000}
+  ],
+  expenses: [
+    {id:1, category:"Food", amount:13000},
+    {id:2, category:"Shopping", amount:3500},
+    {id:3, category:"Fuel", amount:2000},
+    {id:4, category:"Entertainment", amount:1500}
+  ],
+  goals: []
+};
+
+function calcInflation(present, years, annualInflation=0.06){
+  return present * Math.pow(1+annualInflation, years);
+}
+
+// seed goals (mirrors the python demo, incl. inflation-adjusted laptop goal)
+state.goals = [
+  {id:1, name:"Emergency Fund", cost:120000, deadline:12, saved:20000, priority:100},
+  {id:2, name:"Nike Shoes", cost:10000, deadline:5, saved:6000, priority:20},
+  {id:3, name:"Laptop (Inflation Adj)", cost: calcInflation(80000, 3, 0.06), deadline:36, saved:10000, priority:60}
+];
+
+let nextId = 100;
+
+function fmt(n){
+  return "₹" + Math.round(n).toLocaleString("en-IN");
+}
+
+// ---------- core engine (mirrors AdvancedFinanceEngine) ----------
+function getTotalIncome(){ return state.income.reduce((s,i)=>s+Number(i.amount||0),0); }
+function getTotalExpenses(){ return state.expenses.reduce((s,e)=>s+Number(e.amount||0),0); }
+function getCategoryTotals(){
+  const t = {};
+  state.expenses.forEach(e=>{ t[e.category] = (t[e.category]||0) + Number(e.amount||0); });
+  return t;
+}
+function getBalance(){ return getTotalIncome() - getTotalExpenses(); }
+function getSavingsRate(){
+  const inc = getTotalIncome();
+  if(inc===0) return 0;
+  return (getBalance()/inc)*100;
+}
+function getExpenseRatio(){
+  const inc = getTotalIncome();
+  if(inc===0) return 0;
+  return (getTotalExpenses()/inc)*100;
+}
+function calcEmergencyFund(months){
+  const target = getTotalExpenses() * months;
+  const monthlySavings = getBalance();
+  let monthsToReach = null;
+  if(monthlySavings > 0) monthsToReach = Math.ceil(target/monthlySavings);
+  return {target, monthlySavings, monthsToReach};
+}
+function calcFutureWealth(years, annualRate){
+  const P = getBalance();
+  if(P<=0) return {fv:0, series:[]};
+  const r = annualRate/12;
+  const nTotal = years*12;
+  const series = [];
+  for(let y=0; y<=years; y++){
+    const n = y*12;
+    const fv = n===0 ? 0 : P * ((Math.pow(1+r,n)-1)/r);
+    series.push({year:y, fv});
+  }
+  return {fv: series[series.length-1].fv, series};
+}
+function calcHealthScore(){
+  let score = 0;
+  const rate = getSavingsRate();
+  score += Math.min(30, (rate/30)*30);
+
+  const totals = getCategoryTotals();
+  let overBudgetCats = 0;
+  state.budgets.forEach(b=>{ if((totals[b.category]||0) > b.limit) overBudgetCats++; });
+  let budgetPts = 0;
+  if(overBudgetCats===0) budgetPts = 25;
+  else if(overBudgetCats===1) budgetPts = 15;
+  score += budgetPts;
+
+  let efPts = 0;
+  if(getBalance() > (getTotalExpenses()*0.2)) efPts = 20;
+  score += efPts;
+
+  let goalPts = 0;
+  if(state.goals.length){
+    const avg = state.goals.reduce((s,g)=> s + (g.saved/g.cost), 0) / state.goals.length;
+    goalPts = avg*15;
+  }
+  score += goalPts;
+
+  let incPts = 0;
+  if(state.income.length>1) incPts = 10;
+  else if(state.income.length===1) incPts = 5;
+  score += incPts;
+
+  return {score, parts:{
+    savings: Math.min(30,(rate/30)*30), budget:budgetPts, ef:efPts, goals:goalPts, income:incPts
+  }};
+}
+function ruleBasedCoach(){
+  const alerts = [];
+  const income = getTotalIncome();
+  const totals = getCategoryTotals();
+  const savingsRate = getSavingsRate();
+  const totalExpenses = getTotalExpenses();
+
+  if((totals["Food"]||0) > 0.25*income){
+    alerts.push({tag:"Spending", critical:false, text:"Food spending exceeds 25% of your income. Consider meal planning or a lower dining budget."});
+  }
+  if(savingsRate < 20){
+    alerts.push({tag:"Savings", critical:false, text:"Raising your savings rate to at least 20% will improve long-term financial stability."});
+  }
+  const emergencyGoal = state.goals.find(g=>g.priority===100);
+  if(emergencyGoal && emergencyGoal.saved < totalExpenses*3){
+    alerts.push({tag:"Priority", critical:true, text:"Prioritize building an emergency fund (minimum 3 months of expenses) before increasing discretionary spending."});
+  }
+  return alerts;
+}
+
+// ---------- render ----------
+function addIncome(){
+  const source = document.getElementById('incSource').value.trim();
+  const amount = parseFloat(document.getElementById('incAmount').value);
+  if(!source || !amount) return;
+  state.income.push({id:nextId++, source, amount});
+  document.getElementById('incSource').value='';
+  document.getElementById('incAmount').value='';
+  render();
+}
+function addBudget(){
+  const category = document.getElementById('budCat').value.trim();
+  const limit = parseFloat(document.getElementById('budLimit').value);
+  if(!category || !limit) return;
+  const existing = state.budgets.find(b=>b.category.toLowerCase()===category.toLowerCase());
+  if(existing) existing.limit = limit;
+  else state.budgets.push({id:nextId++, category, limit});
+  document.getElementById('budCat').value='';
+  document.getElementById('budLimit').value='';
+  render();
+}
+function addExpense(){
+  const category = document.getElementById('expCat').value.trim();
+  const amount = parseFloat(document.getElementById('expAmount').value);
+  if(!category || !amount) return;
+  state.expenses.push({id:nextId++, category, amount});
+  document.getElementById('expCat').value='';
+  document.getElementById('expAmount').value='';
+  render();
+}
+function addGoal(){
+  const name = document.getElementById('goalName').value.trim();
+  let cost = parseFloat(document.getElementById('goalCost').value);
+  const saved = parseFloat(document.getElementById('goalSaved').value) || 0;
+  const deadline = parseFloat(document.getElementById('goalDeadline').value);
+  const priority = parseFloat(document.getElementById('goalPriority').value);
+  const inflate = document.getElementById('goalInflate').checked;
+  if(!name || !cost || !deadline || isNaN(priority)) return;
+  if(inflate){
+    cost = calcInflation(cost, deadline/12, 0.06);
+  }
+  state.goals.push({id:nextId++, name, cost, deadline, saved, priority});
+  ['goalName','goalCost','goalSaved','goalDeadline','goalPriority'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('goalInflate').checked = false;
+  render();
+}
+function removeItem(list, id){
+  state[list] = state[list].filter(x=>x.id!==id);
+  render();
+}
+
+function renderLists(){
+  document.getElementById('incomeList').innerHTML = state.income.map(i=>`
+    <div class="row-item"><span class="name">${i.source}</span>
+    <span><span class="amt">${fmt(i.amount)}</span><button class="del" onclick="removeItem('income',${i.id})">×</button></span></div>
+  `).join('') || '<div class="empty-note">No income sources yet.</div>';
+
+  document.getElementById('budgetList').innerHTML = state.budgets.map(b=>`
+    <div class="row-item"><span class="name">${b.category}</span>
+    <span><span class="amt">${fmt(b.limit)}</span><button class="del" onclick="removeItem('budgets',${b.id})">×</button></span></div>
+  `).join('') || '<div class="empty-note">No budgets set.</div>';
+
+  document.getElementById('expenseList').innerHTML = state.expenses.map(e=>`
+    <div class="row-item"><span class="name">${e.category}</span>
+    <span><span class="amt">${fmt(e.amount)}</span><button class="del" onclick="removeItem('expenses',${e.id})">×</button></span></div>
+  `).join('') || '<div class="empty-note">No expenses yet.</div>';
+
+  document.getElementById('goalList').innerHTML = state.goals.map(g=>`
+    <div class="row-item"><span class="name">${g.name}</span>
+    <span><span class="amt">${fmt(g.cost)}</span><button class="del" onclick="removeItem('goals',${g.id})">×</button></span></div>
+  `).join('') || '<div class="empty-note">No goals yet.</div>';
+}
+
+function renderTicker(){
+  const bal = getBalance();
+  const sr = getSavingsRate();
+  const er = getExpenseRatio();
+  const hs = calcHealthScore().score;
+  const items = [
+    {label:"NET BALANCE", val:fmt(bal), cls: bal>=0?'up':'down'},
+    {label:"SAVINGS RATE", val:sr.toFixed(1)+"%", cls: sr>=20?'up':'down'},
+    {label:"EXPENSE RATIO", val:er.toFixed(1)+"%", cls: er<=80?'up':'down'},
+    {label:"HEALTH SCORE", val:hs.toFixed(0)+"/100", cls: hs>=70?'up':(hs>=40?'':'down')},
+    {label:"TOTAL INCOME", val:fmt(getTotalIncome()), cls:''},
+    {label:"TOTAL EXPENSES", val:fmt(getTotalExpenses()), cls:''}
+  ];
+  const html = items.map(it=>`<span class="tick ${it.cls}">${it.label} <b>${it.val}</b></span>`).join('');
+  document.getElementById('tickerTrack').innerHTML = html + html; // duplicate for seamless loop
+}
+
+function renderStats(){
+  const inc = getTotalIncome(), exp = getTotalExpenses(), bal = getBalance();
+  const sr = getSavingsRate(), er = getExpenseRatio();
+  const cells = [
+    {label:"Total Income", val:fmt(inc), cls:''},
+    {label:"Total Expenses", val:fmt(exp), cls:''},
+    {label:"Net Balance", val:fmt(bal), cls: bal>=0?'teal':'rust'},
+    {label:"Savings Rate", val:sr.toFixed(1)+"%", cls: sr>=20?'teal':'gold'},
+    {label:"Expense Ratio", val:er.toFixed(1)+"%", cls: er<=80?'teal':'rust'},
+  ];
+  document.getElementById('statGrid').innerHTML = cells.map(c=>`
+    <div class="stat"><div class="label">${c.label}</div><div class="value ${c.cls}">${c.val}</div></div>
+  `).join('');
+}
+
+function renderBudgets(){
+  const totals = getCategoryTotals();
+  if(!state.budgets.length){
+    document.getElementById('budgetBars').innerHTML = '<div class="empty-note">No budgets set — add one from the sidebar.</div>';
+    return;
+  }
+  document.getElementById('budgetBars').innerHTML = state.budgets.map(b=>{
+    const spent = totals[b.category]||0;
+    const util = (spent/b.limit)*100;
+    let barCls='ok', flag='';
+    if(util>100){ barCls='over'; flag=`<div class="budget-flag over">⚠ ${util.toFixed(1)}% used — over limit</div>`; }
+    else if(util>85){ barCls='warn'; flag=`<div class="budget-flag warn">⚠ ${util.toFixed(1)}% used — nearing limit</div>`; }
+    return `
+      <div class="budget-row">
+        <div class="budget-top"><span class="cat">${b.category}</span><span class="figs">${fmt(spent)} / ${fmt(b.limit)} (${util.toFixed(1)}%)</span></div>
+        <div class="bar-track"><div class="bar-fill ${barCls}" style="width:${Math.min(100,util)}%"></div></div>
+        ${flag}
+      </div>`;
+  }).join('');
+}
+
+function renderGoals(){
+  if(!state.goals.length){
+    document.getElementById('goalCards').innerHTML = '<div class="empty-note">No goals yet — add one from the sidebar.</div>';
+    return;
+  }
+  const sorted = [...state.goals].sort((a,b)=>b.priority-a.priority);
+  document.getElementById('goalCards').innerHTML = sorted.map(g=>{
+    const remaining = g.cost - g.saved;
+    const completion = (g.saved/g.cost)*100;
+    const monthly = remaining/g.deadline;
+    const weekly = remaining/(g.deadline*4.33);
+    const daily = remaining/(g.deadline*30);
+    return `
+    <div class="goal-card">
+      <div class="goal-top">
+        <span class="goal-name">${g.name}</span>
+        <span class="goal-priority">PRIORITY ${g.priority}</span>
+      </div>
+      <div class="goal-meta">
+        <span>Target <b>${fmt(g.cost)}</b></span>
+        <span>Saved <b>${fmt(g.saved)}</b></span>
+        <span>Left <b>${fmt(remaining)}</b></span>
+        <span>${completion.toFixed(0)}% complete</span>
+      </div>
+      <div class="goal-bar-track"><div class="goal-bar-fill" style="width:${Math.min(100,completion)}%"></div></div>
+      <div class="pacing-grid">
+        <div class="pacing-cell"><div class="p-label">Monthly</div><div class="p-val">${fmt(monthly)}</div></div>
+        <div class="pacing-cell"><div class="p-label">Weekly</div><div class="p-val">${fmt(weekly)}</div></div>
+        <div class="pacing-cell"><div class="p-label">Daily</div><div class="p-val">${fmt(daily)}</div></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderEF(){
+  const months = parseFloat(document.getElementById('efMonths').value) || 6;
+  const {target, monthlySavings, monthsToReach} = calcEmergencyFund(months);
+  document.getElementById('efBox').innerHTML = `
+    <div class="ef-cell"><div class="label">Recommended Amount</div><div class="value">${fmt(target)}</div></div>
+    <div class="ef-cell"><div class="label">Monthly Savings</div><div class="value">${fmt(monthlySavings)}</div></div>
+    <div class="ef-cell"><div class="label">Time To Reach</div><div class="value">${monthsToReach ? monthsToReach + ' months' : '—'}</div></div>
+  `;
+}
+
+function renderWealthChart(){
+  const years = parseFloat(document.getElementById('wYears').value) || 20;
+  const rate = (parseFloat(document.getElementById('wRate').value) || 12)/100;
+  const {fv, series} = calcFutureWealth(years, rate);
+
+  const svg = document.getElementById('wealthChart');
+  const W=860, H=300, padL=70, padR=20, padT=20, padB=36;
+  const plotW = W-padL-padR, plotH = H-padT-padB;
+
+  if(!series.length || fv<=0){
+    svg.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle" font-size="13">Balance is zero or negative — no wealth to forecast.</text>`;
+    return;
+  }
+  const maxFv = Math.max(...series.map(s=>s.fv));
+  const xFor = (y)=> padL + (y/years)*plotW;
+  const yFor = (v)=> padT + plotH - (v/maxFv)*plotH;
+
+  let path = series.map((s,i)=> `${i===0?'M':'L'} ${xFor(s.year).toFixed(1)} ${yFor(s.fv).toFixed(1)}`).join(' ');
+  let areaPath = path + ` L ${xFor(years).toFixed(1)} ${padT+plotH} L ${xFor(0).toFixed(1)} ${padT+plotH} Z`;
+
+  // gridlines + y labels
+  let grid = '';
+  const steps=4;
+  for(let i=0;i<=steps;i++){
+    const v = (maxFv/steps)*i;
+    const yy = yFor(v);
+    grid += `<line x1="${padL}" y1="${yy}" x2="${W-padR}" y2="${yy}" stroke="#2A313D" stroke-width="1"/>`;
+    grid += `<text x="${padL-10}" y="${yy+4}" text-anchor="end" font-size="10.5">${fmt(v)}</text>`;
+  }
+  // x labels every ~5 years
+  let xlabels = '';
+  const xStep = Math.max(1, Math.round(years/6));
+  for(let y=0;y<=years;y+=xStep){
+    xlabels += `<text x="${xFor(y)}" y="${H-10}" text-anchor="middle" font-size="10.5">Y${y}</text>`;
+  }
+
+  svg.innerHTML = `
+    ${grid}
+    <path d="${areaPath}" fill="rgba(201,162,75,0.12)" stroke="none"/>
+    <path d="${path}" fill="none" stroke="#C9A24B" stroke-width="2.2"/>
+    <circle cx="${xFor(years)}" cy="${yFor(fv)}" r="4" fill="#C9A24B"/>
+    ${xlabels}
+    <text x="${xFor(years)}" y="${yFor(fv)-12}" text-anchor="end" font-size="12" fill="#EDE9DE" font-weight="600">${fmt(fv)}</text>
+  `;
+}
+
+function renderGauge(){
+  const {score, parts} = calcHealthScore();
+  const svg = document.getElementById('gaugeSvg');
+  const cx=90, cy=90, r=72;
+  const circumference = 2*Math.PI*r;
+  const pct = Math.max(0,Math.min(100,score))/100;
+  const dash = circumference*pct;
+  let color = '#C1554E';
+  if(score>=70) color='#4FB8A0'; else if(score>=40) color='#C9A24B';
+
+  svg.innerHTML = `
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#232a35" stroke-width="14"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="14"
+      stroke-dasharray="${dash} ${circumference}" stroke-linecap="butt"
+      transform="rotate(-90 ${cx} ${cy})"/>
+    <text x="${cx}" y="${cy-2}" text-anchor="middle" font-size="30" font-weight="700" fill="#EDE9DE" font-family="IBM Plex Mono">${score.toFixed(0)}</text>
+    <text x="${cx}" y="${cy+20}" text-anchor="middle" font-size="11" fill="#9BA3AE">/ 100</text>
+  `;
+
+  document.getElementById('gaugeLabels').innerHTML = `
+    <div class="glabel"><span class="g-name">Savings Rate (max 30)</span><span class="g-pts">${parts.savings.toFixed(1)}</span></div>
+    <div class="glabel"><span class="g-name">Budget Discipline (max 25)</span><span class="g-pts">${parts.budget}</span></div>
+    <div class="glabel"><span class="g-name">Emergency Buffer (max 20)</span><span class="g-pts">${parts.ef}</span></div>
+    <div class="glabel"><span class="g-name">Goal Progress (max 15)</span><span class="g-pts">${parts.goals.toFixed(1)}</span></div>
+    <div class="glabel"><span class="g-name">Income Stability (max 10)</span><span class="g-pts">${parts.income}</span></div>
+  `;
+}
+
+function renderAI(){
+  const alerts = ruleBasedCoach();
+  if(!alerts.length){
+    document.getElementById('aiAlerts').innerHTML = '<div class="empty-note">No alerts — the numbers currently check out.</div>';
+    return;
+  }
+  document.getElementById('aiAlerts').innerHTML = alerts.map(a=>`
+    <div class="alert-card ${a.critical?'critical':''}">
+      <span class="tag">${a.tag}</span>
+      <span>${a.text}</span>
+    </div>
+  `).join('');
+}
+
+function render(){
+  renderLists();
+  renderTicker();
+  renderStats();
+  renderBudgets();
+  renderGoals();
+  renderEF();
+  renderWealthChart();
+  renderGauge();
+  renderAI();
+}
+
+document.getElementById('dateBox').innerHTML =
+  new Date().toLocaleDateString('en-IN', {weekday:'long', year:'numeric', month:'long', day:'numeric'}) +
+  '<br>Currency: INR (₹)';
+
+render();
+</script>
+</body>
+</html>
